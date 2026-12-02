@@ -42,13 +42,15 @@ def main():
         st.session_state.current_fiscal_year_id = None
 
     # Check if the user is logged in
-    if auth_mode == "entra":
-        # Single sign-on: App Service has already signed the person in. A
-        # session that has lost that (reached some other way) gets nothing.
-        if st.session_state.logged_in and signed_in_user():
+    if auth_mode != "password":
+        # No login in the app: the front page is the project picker. In
+        # entra mode the app also insists on App Service's sign-in, so a
+        # session reached some other way gets nothing.
+        strict = auth_mode == "entra"
+        if st.session_state.logged_in and (signed_in_user() or not strict):
             display_main_app()
         else:
-            display_project_picker()
+            display_project_picker(require_sign_in=strict)
     elif st.session_state.logged_in:
         display_main_app()
     else:
@@ -277,9 +279,9 @@ def display_main_app():
                 st.rerun()
     
     # Logout button
-    # Under single sign-on there is no logging out of the app itself; the
-    # same button (and unsaved-changes check) returns to the project picker.
-    sso = auth_mode == "entra"
+    # With the project picker there is no logging out of the app itself; the
+    # same button (and unsaved-changes check) returns to the picker.
+    sso = auth_mode != "password"
     col1, col2 = st.columns([3, 1] if sso else [6, 1])
     with col2:
         if st.button("Switch project" if sso else "Logout", type="primary"):

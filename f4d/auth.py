@@ -156,9 +156,13 @@ def open_project(user_id):
     telemetry.event("project_opened", user_id=user_id)
 
 
-def display_project_picker():
-    """The front page under single sign-on: choose a project and go."""
-    if not signed_in_user():
+def display_project_picker(require_sign_in=False):
+    """The front page: choose a project and go.
+
+    With require_sign_in (auth_mode=entra) nothing is shown to anyone who did
+    not arrive through App Service Authentication.
+    """
+    if require_sign_in and not signed_in_user():
         # Fail closed: without the header the app is being reached around
         # App Service Authentication, or it is switched off.
         telemetry.log.error("auth_mode=entra but no signed-in user header")

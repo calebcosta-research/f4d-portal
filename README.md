@@ -65,7 +65,7 @@ the application code:
 | `sql_auth` | for `mssql` + `pyodbc` only: `sql` (username and password, the default) `msi` (Azure managed identity, no password), or `token` (managed identity via azure-identity's DefaultAzureCredential) |
 | `sql_host`, `sql_port`, `sql_username`, `sql_password`, `sql_database` | connection details |
 | `db_schema` | schema to namespace the tables into; blank for sqlite and postgres |
-| `auth_mode` | `password` (the default: the app's own login form) or `entra` (Entra ID single sign-on via App Service Authentication; the front page is a project picker) |
+| `auth_mode` | `picker` (the default: no login in the app, the front page is a project picker; sign-in is left to what stands in front of the app), `entra` (the same, and the app also refuses anyone not signed in through App Service Authentication), or `password` (the app's own login form) |
 | `auth_dev_user` | local development only: a stand-in signed-in address for trying `auth_mode=entra` on a workstation. Never set on a deployed app |
 
 Concrete values are never committed. Each system's README says where its values
