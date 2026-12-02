@@ -102,6 +102,26 @@ by default; set `APPLICATIONINSIGHTS_STATSBEAT_DISABLED_ALL=false` to allow it.
 Browser-side end-user monitoring is not implemented: Streamlit gives the app
 little control over the page's JavaScript.
 
+### Single sign-on (Entra ID)
+
+Sign-in is done by App Service Authentication ("Easy Auth"), not by the app.
+In the App Service: **Authentication → Add identity provider → Microsoft**,
+workforce tenant, *Require authentication*, unauthenticated requests →
+*HTTP 302 redirect*. Then set the application setting `auth_mode=entra`.
+
+With that setting the app shows no login form. It reads the signed-in address
+from the `X-MS-CLIENT-PRINCIPAL-NAME` header App Service adds, and the front
+page is a searchable list of every active project; picking one opens its
+report, and **Switch project** returns to the list. If the header is missing
+the app shows nothing but a "not signed in" message.
+
+Any signed-in person who can reach the app can open any project. To narrow
+that, restrict who can sign in on the Entra enterprise application
+(*Properties → Assignment required*, then assign users or a group).
+
+Turn `auth_mode=entra` on only after Authentication is set to require
+sign-in; never set `auth_dev_user` on a deployed app.
+
 ### Passwords
 
 Stored as salted PBKDF2-SHA256 hashes (`f4d/passwords.py`, standard library

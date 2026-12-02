@@ -8,7 +8,8 @@ from f4d.context import (
     _resolve_grant_context, current_team_id,
     current_username, current_grantname, reset_session_state,
 )
-from f4d.auth import display_login_form
+from f4d.auth import display_login_form, display_project_picker, signed_in_user
+from f4d.config import auth_mode
 from f4d import telemetry
 from f4d.sections.home import home
 from f4d.sections.basic_grant_info import basic_grant_info
@@ -41,7 +42,14 @@ def main():
         st.session_state.current_fiscal_year_id = None
 
     # Check if the user is logged in
-    if st.session_state.logged_in:
+    if auth_mode == "entra":
+        # Single sign-on: App Service has already signed the person in. A
+        # session that has lost that (reached some other way) gets nothing.
+        if st.session_state.logged_in and signed_in_user():
+            display_main_app()
+        else:
+            display_project_picker()
+    elif st.session_state.logged_in:
         display_main_app()
     else:
         display_login_form()
@@ -269,13 +277,17 @@ def display_main_app():
                 st.rerun()
     
     # Logout button
-    col1, col2 = st.columns([6, 1])
+    # Under single sign-on there is no logging out of the app itself; the
+    # same button (and unsaved-changes check) returns to the project picker.
+    sso = auth_mode == "entra"
+    col1, col2 = st.columns([3, 1] if sso else [6, 1])
     with col2:
-        if st.button("Logout", type="primary"):
+        if st.button("Switch project" if sso else "Logout", type="primary"):
             set_logout()
             if not has_unsaved_changes:
                 # set_logout() already cleared session state on this path.
-                st.success("Logged out successfully!")
+                if not sso:
+                    st.success("Logged out successfully!")
                 st.rerun()
             st.session_state.current_trustfund_id = None
             st.session_state.current_fiscal_year_id = None
@@ -342,7 +354,7 @@ def display_main_app():
         with col2:
             if st.button("Leave without saving"):
                 set_leave_without_saving()
-                if st.session_state.logout_requested and not st.session_state.logged_in:
+                if st.session_state.logout_requested and not st.session_state.logged_in and not sso:
                     st.success("Logged out successfully!")
                 st.rerun()
     

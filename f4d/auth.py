@@ -3,13 +3,14 @@ import streamlit as st
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import NoResultFound
 from connection import create_session
+from sqlalchemy import and_
 from model import (
-    User,
+    TrustFund, User,
 )
 from f4d.config import (
-    super_admin_username, super_admin_password,
+    auth_dev_user, super_admin_username, super_admin_password,
 )
-from f4d.context import reset_session_state
+from f4d.context import _TF_ALIASES, reset_session_state
 from f4d import telemetry
 from f4d.passwords import hash_password, spend_equal_time, verify_password
 
@@ -98,5 +99,94 @@ def check_credentials(session: Session, username: str, password: str) -> bool:
         return False
 
 
-# Function to normalize values
+# --- Entra ID single sign-on (auth_mode=entra) ------------------------------
+
+# App Service Authentication signs the person in with Entra ID before a
+# request reaches the app, and adds this header carrying their address. It
+# also strips any copy of the header a browser sends, so the value can be
+# trusted -- provided the app is only reachable through App Service.
+_PRINCIPAL_HEADER = "X-MS-CLIENT-PRINCIPAL-NAME"
+
+
+def signed_in_user():
+    """The Entra ID address of the person using the app, or None."""
+    try:
+        name = st.context.headers.get(_PRINCIPAL_HEADER)
+    except Exception:  # noqa: BLE001 - no request context (tests, scripts)
+        name = None
+    return (name or auth_dev_user or "").strip() or None
+
+
+def _project_choices(session):
+    """[(user_id, label)] for every active project, sorted by label.
+
+    A project is a trust fund plus the login row of the same name that the
+    rest of the app keys on. The duplicate-number alias logins are left out;
+    their primary fund is listed instead.
+    """
+    rows = (
+        session.query(User.id, TrustFund.name, TrustFund.grant, TrustFund.ttl)
+        .join(TrustFund, and_(TrustFund.name == User.username,
+                              TrustFund.team_id == User.team_id))
+        .filter(User.deleted.isnot(True), TrustFund.deleted.isnot(True))
+        .all()
+    )
+    choices = []
+    for user_id, name, grant, ttl in rows:
+        if name in _TF_ALIASES:
+            continue
+        # Logins are named "<TF number>_admin"; show the number alone.
+        number = name[:-len("_admin")] if name.endswith("_admin") else name
+        label = number
+        if grant and grant != number:
+            label += f" — {grant}"
+        if ttl:
+            label += f" ({ttl})"
+        choices.append((user_id, label))
+    return sorted(choices, key=lambda c: c[1].lower())
+
+
+def open_project(user_id):
+    """Enter one project's report, with nothing left over from another."""
+    reset_session_state(keep=frozenset())
+    st.session_state.logged_in = True
+    st.session_state.user_id = user_id
+    st.session_state.current_trustfund_id = None
+    st.session_state.current_fiscal_year_id = None
+    telemetry.event("project_opened", user_id=user_id)
+
+
+def display_project_picker():
+    """The front page under single sign-on: choose a project and go."""
+    if not signed_in_user():
+        # Fail closed: without the header the app is being reached around
+        # App Service Authentication, or it is switched off.
+        telemetry.log.error("auth_mode=entra but no signed-in user header")
+        st.error("You are not signed in. Please reload the page, or contact "
+                 "F4DUmbrella@worldbank.org if this continues.")
+        return
+
+    st.success("# F4D Results Reporting")
+    try:
+        with create_session() as session:
+            choices = _project_choices(session)
+    except Exception:  # noqa: BLE001
+        telemetry.log.exception("project list failed")
+        st.error("The project list could not be loaded. Please try again shortly.")
+        return
+    if not choices:
+        st.info("No projects are set up yet.")
+        return
+
+    labels = dict(choices)
+    picked = st.selectbox(
+        "Select your project",
+        list(labels),
+        index=None,
+        format_func=labels.get,
+        placeholder="Type a trust fund number, grant name or TTL…",
+    )
+    if picked is not None:
+        open_project(picked)
+        st.rerun()
 
